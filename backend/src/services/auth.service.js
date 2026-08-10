@@ -4,7 +4,8 @@ import generateToken from "../utils/jwt/generateToken.js";
 import { createAuditLog } from "./auditLog.service.js";
 
 export const loginUser = async ({ email, password }) => {
-  const user = await User.findOne({ email }).select("+password");
+  const normalizedEmail = email ? String(email).trim().toLowerCase() : "";
+  const user = await User.findOne({ email: normalizedEmail }).select("+password");
 
   if (!user) {
     throw new ApiError(401, "Invalid email or password");

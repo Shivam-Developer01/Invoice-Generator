@@ -12,6 +12,7 @@ import { regenerate } from "../controllers/document.controller.js";
 
 import { protect } from "../middleware/auth.middleware.js";
 import validate from "../middleware/validate.middleware.js";
+import { pdfLimiter } from "../middleware/rateLimit.middleware.js";
 
 import {
   validateCreateDocument,
@@ -26,8 +27,8 @@ router.use(protect);
 
 router.route("/").post(validateCreateDocument, validate, create).get(getAll);
 
-router.get("/:id/pdf", validateDocumentId, validate, download);
-router.post("/:id/regenerate-pdf", validateDocumentId, validate, regenerate);
+router.get("/:id/pdf", pdfLimiter, validateDocumentId, validate, download);
+router.post("/:id/regenerate-pdf", pdfLimiter, validateDocumentId, validate, regenerate);
 
 router
   .route("/:id")

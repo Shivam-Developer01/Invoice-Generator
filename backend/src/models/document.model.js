@@ -253,10 +253,6 @@ const documentSchema = new mongoose.Schema(
 );
 
 documentSchema.index({
-  documentNumber: 1,
-});
-
-documentSchema.index({
   customerId: 1,
 });
 

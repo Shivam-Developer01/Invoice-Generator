@@ -71,6 +71,10 @@ const getRecentActivities = async () => {
 };
 
 const getDashboardCharts = async () => {
+  const currentYear = new Date().getFullYear();
+  const startOfYear = new Date(currentYear, 0, 1);
+  const endOfYear = new Date(currentYear, 11, 31, 23, 59, 59, 999);
+
   const documentTypes = await Document.aggregate([
     {
       $match: {
@@ -91,6 +95,10 @@ const getDashboardCharts = async () => {
     {
       $match: {
         isDeleted: false,
+        createdAt: {
+          $gte: startOfYear,
+          $lte: endOfYear,
+        },
       },
     },
     {
