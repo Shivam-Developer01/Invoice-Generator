@@ -1,4 +1,5 @@
 import { Modal, Row, Col } from "react-bootstrap";
+import getLogoUrl from "../../../utils/getLogoUrl";
 
 function ViewCompanyModal({ show, company, onClose }) {
   if (!company) return null;
@@ -31,7 +32,7 @@ function ViewCompanyModal({ show, company, onClose }) {
         <div className="mb-4 mt-2">
           {company.logoUrl ? (
             <img
-              src={`${import.meta.env.VITE_SERVER_URL}${company.logoUrl}?v=${company.updatedAt}`}
+              src={getLogoUrl(company.logoUrl)}
               alt={company.companyName}
               className="img-thumbnail shadow-sm"
               style={{

@@ -193,6 +193,11 @@ const documentSchema = new mongoose.Schema(
     },
 
     pdf: {
+      fileId: {
+        type: mongoose.Schema.Types.ObjectId,
+        default: null,
+      },
+
       fileName: {
         type: String,
         default: "",
@@ -201,6 +206,16 @@ const documentSchema = new mongoose.Schema(
       filePath: {
         type: String,
         default: "",
+      },
+
+      contentType: {
+        type: String,
+        default: "application/pdf",
+      },
+
+      size: {
+        type: Number,
+        default: 0,
       },
 
       generatedAt: {

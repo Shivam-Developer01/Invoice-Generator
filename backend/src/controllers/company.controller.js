@@ -1,6 +1,7 @@
 import asyncHandler from "../middleware/async.middleware.js";
 import ApiResponse from "../errors/ApiResponse.js";
 import ApiError from "../errors/ApiError.js";
+import { getGridFSFileStream } from "../utils/gridfs.js";
 
 import {
   getCompanies,
@@ -110,4 +111,50 @@ export const uploadLogo = asyncHandler(async (req, res) => {
   return res
     .status(200)
     .json(new ApiResponse(200, "Company logo updated successfully", company));
+});
+
+/* ========================================================== */
+/*                  GET COMPANY LOGO                          */
+/* ========================================================== */
+
+export const getLogo = asyncHandler(async (req, res) => {
+  const { id } = req.params;
+  let fileId = req.query.v || null;
+
+  if (!fileId) {
+    const company = await getCompanyById(id).catch(() => null);
+
+    if (company && company.logoFileId) {
+      fileId = company.logoFileId;
+    } else if (company && company.logoUrl && company.logoUrl.startsWith("data:image/")) {
+      const matches = company.logoUrl.match(/^data:(image\/[a-zA-Z+]+);base64,(.+)$/);
+      if (matches) {
+        const contentType = matches[1];
+        const imageBuffer = Buffer.from(matches[2], "base64");
+        res.setHeader("Content-Type", contentType);
+        res.setHeader("Cache-Control", "public, max-age=86400");
+        return res.send(imageBuffer);
+      }
+    } else {
+      fileId = id;
+    }
+  }
+
+  if (!fileId) {
+    throw new ApiError(404, "Company logo not found");
+  }
+
+  const fileData = await getGridFSFileStream(fileId);
+
+  if (!fileData) {
+    throw new ApiError(404, "Company logo not found");
+  }
+
+  res.setHeader("Content-Type", fileData.contentType || "image/png");
+  res.setHeader("Cache-Control", "public, max-age=86400");
+  if (fileData.length) {
+    res.setHeader("Content-Length", fileData.length);
+  }
+
+  fileData.stream.pipe(res);
 });

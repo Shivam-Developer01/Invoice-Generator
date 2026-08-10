@@ -20,6 +20,7 @@ import useDebounce from "../../../hooks/useDebounce";
 import CompanyActions from "../components/CompanyActions";
 import CompanyModal from "../components/CompanyModal";
 import ViewCompanyModal from "../components/ViewCompanyModal";
+import getLogoUrl from "../../../utils/getLogoUrl";
 
 function CompaniesPage() {
   const [modal, setModal] = useState({
@@ -92,7 +93,7 @@ function CompaniesPage() {
       render: (row) =>
         row.logoUrl ? (
           <img
-            src={`${import.meta.env.VITE_SERVER_URL}${row.logoUrl}`}
+            src={getLogoUrl(row.logoUrl)}
             alt={row.companyName}
             style={{
               width: 45,

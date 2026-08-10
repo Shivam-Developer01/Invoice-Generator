@@ -98,6 +98,11 @@ const companySchema = new mongoose.Schema(
       },
     },
 
+    logoFileId: {
+      type: mongoose.Schema.Types.ObjectId,
+      default: null,
+    },
+
     logoUrl: {
       type: String,
       default: "",
@@ -155,16 +160,33 @@ const companySchema = new mongoose.Schema(
   },
 );
 
+companySchema.virtual("computedLogoUrl").get(function () {
+  if (this.logoFileId) {
+    return `/api/v1/companies/${this._id}/logo`;
+  }
+  return this.logoUrl || "";
+});
+
 companySchema.set("toJSON", {
+  virtuals: true,
   transform(doc, ret) {
     delete ret.__v;
+    if (ret.logoFileId) {
+      ret.logoUrl = `/api/v1/companies/${ret._id}/logo?v=${ret.logoFileId}`;
+    }
+    delete ret.computedLogoUrl;
     return ret;
   },
 });
 
 companySchema.set("toObject", {
+  virtuals: true,
   transform(doc, ret) {
     delete ret.__v;
+    if (ret.logoFileId) {
+      ret.logoUrl = `/api/v1/companies/${ret._id}/logo?v=${ret.logoFileId}`;
+    }
+    delete ret.computedLogoUrl;
     return ret;
   },
 });

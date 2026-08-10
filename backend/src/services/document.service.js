@@ -10,6 +10,11 @@ import ApiError from "../errors/ApiError.js";
 import QueryFeatures from "../utils/queryFeatures.js";
 import generateDocumentNumber from "../utils/generateDocumentNumber.js";
 import generatePdf from "../utils/generatePdf.js";
+import {
+  uploadPdfToGridFS,
+  getPdfFileStream,
+  deletePdfFromGridFS,
+} from "../utils/gridfs.js";
 
 import { USER_POPULATION } from "../constants/populate.js";
 import { createAuditLog } from "./auditLog.service.js";
@@ -41,7 +46,7 @@ const populateDocument = async (id) => {
   return await Document.findById(id)
     .populate(
       "companyId",
-      "companyName logoUrl gstin pan email phone website addresses bankDetails gstOptions isActive",
+      "companyName logoUrl logoFileId gstin pan email phone website addresses bankDetails gstOptions isActive",
     )
     .populate(
       "customerId",
@@ -137,20 +142,32 @@ export const createDocument = async (data, currentUser) => {
       company,
     });
 
+    const { fileId, size } = await uploadPdfToGridFS(
+      pdf.buffer,
+      pdf.fileName,
+      "application/pdf",
+    );
+
     document.pdf = {
+      fileId,
       fileName: pdf.fileName,
-      filePath: pdf.filePath,
+      filePath: "",
+      contentType: "application/pdf",
+      size,
       generatedAt: new Date(),
     };
 
-    await document.save();
+    try {
+      await document.save();
+    } catch (saveError) {
+      await deletePdfFromGridFS(fileId);
+      throw saveError;
+    }
   } catch (error) {
-    // console.error("PDF Generation Error:", error);
     console.error("========== PDF ERROR ==========");
     console.error("Company:", company.companyName);
     console.error("Company ID:", company._id);
     console.error(error);
-    console.error(error.stack);
   }
 
   await createAuditLog({
@@ -180,7 +197,7 @@ export const getDocuments = async (query) => {
   return await features.execute([
     {
       path: "companyId",
-      select: "companyName logoUrl",
+      select: "companyName logoUrl logoFileId",
     },
     {
       path: "customerId",
@@ -197,7 +214,7 @@ export const getDocumentById = async (id) => {
   })
     .populate(
       "companyId",
-      "companyName logoUrl gstin pan phone email website addresses bankDetails gstOptions",
+      "companyName logoUrl logoFileId gstin pan phone email website addresses bankDetails gstOptions",
     )
     .populate(
       "customerId",
@@ -329,19 +346,35 @@ export const downloadPdf = async (id) => {
     throw new ApiError(404, "Document not found");
   }
 
-  if (!document.pdf?.filePath || !document.pdf?.fileName) {
-    throw new ApiError(404, "PDF not found");
+  let fileId = document.pdf?.fileId;
+
+  if (!fileId && document.pdf?.filePath) {
+    const filePath = path.join(process.cwd(), "src", document.pdf.filePath);
+    if (fs.existsSync(filePath)) {
+      return {
+        fileName: document.pdf.fileName || `${document.documentNumber}.pdf`,
+        filePath,
+        isDiskFile: true,
+      };
+    }
   }
 
-  const filePath = path.join(process.cwd(), "src", document.pdf.filePath);
+  if (!fileId) {
+    throw new ApiError(404, "PDF not found for this document");
+  }
 
-  if (!fs.existsSync(filePath)) {
-    throw new ApiError(404, "PDF file does not exist");
+  const pdfData = await getPdfFileStream(fileId);
+
+  if (!pdfData) {
+    throw new ApiError(404, "PDF file does not exist in storage");
   }
 
   return {
-    fileName: document.pdf.fileName,
-    filePath,
+    fileName: document.pdf?.fileName || pdfData.filename || `${document.documentNumber}.pdf`,
+    stream: pdfData.stream,
+    contentType: pdfData.contentType || "application/pdf",
+    length: pdfData.length,
+    isGridFS: true,
   };
 };
 
@@ -370,13 +403,32 @@ export const regeneratePdf = async (id, currentUser) => {
     company,
   });
 
+  const oldFileId = document.pdf?.fileId;
+
+  const { fileId: newFileId, size } = await uploadPdfToGridFS(
+    pdf.buffer,
+    pdf.fileName,
+    "application/pdf",
+  );
+
   document.pdf = {
+    fileId: newFileId,
     fileName: pdf.fileName,
-    filePath: pdf.filePath,
+    filePath: "",
+    contentType: "application/pdf",
+    size,
     generatedAt: new Date(),
   };
 
-  await document.save();
+  try {
+    await document.save();
+    if (oldFileId && oldFileId.toString() !== newFileId.toString()) {
+      await deletePdfFromGridFS(oldFileId);
+    }
+  } catch (error) {
+    await deletePdfFromGridFS(newFileId);
+    throw error;
+  }
 
   await createAuditLog({
     userId: currentUser._id,

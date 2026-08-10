@@ -3,26 +3,18 @@ import path from "path";
 import PDFDocument from "pdfkit";
 import QRCode from "qrcode";
 import sharp from "sharp";
+import { getGridFSFileBuffer } from "./gridfs.js";
 
 const generatePdf = async ({ document, company }) => {
-  const directory = path.join(process.cwd(), "src", "pdfs", "invoices");
-
-  if (!fs.existsSync(directory)) {
-    fs.mkdirSync(directory, { recursive: true });
-  }
-
   const fileName = `${document.documentNumber}.pdf`;
-
-  const relativePath = path.join("pdfs", "invoices", fileName);
-
-  const filePath = path.join(process.cwd(), "src", relativePath);
 
   const pdf = new PDFDocument({
     margin: 40,
     size: "A4",
   });
 
-  const stream = fs.createWriteStream(filePath);
+  const chunks = [];
+  pdf.on("data", (chunk) => chunks.push(chunk));
 
   const upiId = company.bankDetails?.upiId;
 
@@ -42,8 +34,6 @@ const generatePdf = async ({ document, company }) => {
       margin: 1,
     });
   }
-
-  pdf.pipe(stream);
 
   const formatDate = (date) =>
     new Date(date).toLocaleDateString("en-IN", {
@@ -72,25 +62,57 @@ const generatePdf = async ({ document, company }) => {
   /*                       COMPANY DETAILS                      */
   /* ========================================================== */
 
-  const logoPath = company.logoUrl
-    ? path.join(process.cwd(), company.logoUrl.replace(/^\/+/, ""))
-    : null;
-
-  const rawHasLogo = logoPath && fs.existsSync(logoPath);
   let logoBuffer = null;
   let hasLogo = false;
 
-  if (rawHasLogo) {
+  if (company.logoFileId) {
     try {
-      const ext = path.extname(logoPath).toLowerCase();
-      if (ext === ".webp") {
-        logoBuffer = await sharp(logoPath).png().toBuffer();
-      } else {
-        logoBuffer = logoPath;
+      const rawBuffer = await getGridFSFileBuffer(company.logoFileId);
+      if (rawBuffer && rawBuffer.length > 0) {
+        logoBuffer = await sharp(rawBuffer).png().toBuffer();
+        hasLogo = true;
       }
-      hasLogo = true;
     } catch (err) {
-      console.error("Failed to load or convert company logo for PDF:", err.message);
+      console.error(
+        "Failed to load company logo from GridFS for PDF:",
+        err.message,
+      );
+      logoBuffer = null;
+      hasLogo = false;
+    }
+  } else if (company.logoUrl) {
+    try {
+      if (company.logoUrl.startsWith("data:image/")) {
+        const base64Data = company.logoUrl.split(";base64,").pop();
+        const rawBuffer = Buffer.from(base64Data, "base64");
+        logoBuffer = await sharp(rawBuffer).png().toBuffer();
+        hasLogo = true;
+      } else if (
+        company.logoUrl.startsWith("http://") ||
+        company.logoUrl.startsWith("https://")
+      ) {
+        const response = await fetch(company.logoUrl);
+        if (response.ok) {
+          const arrayBuffer = await response.arrayBuffer();
+          const rawBuffer = Buffer.from(arrayBuffer);
+          logoBuffer = await sharp(rawBuffer).png().toBuffer();
+          hasLogo = true;
+        }
+      } else {
+        const logoPath = path.join(
+          process.cwd(),
+          company.logoUrl.replace(/^\/+/, ""),
+        );
+        if (fs.existsSync(logoPath)) {
+          logoBuffer = await sharp(logoPath).png().toBuffer();
+          hasLogo = true;
+        }
+      }
+    } catch (err) {
+      console.error(
+        "Failed to load or convert company logo for PDF:",
+        err.message,
+      );
       logoBuffer = null;
       hasLogo = false;
     }
@@ -775,14 +797,14 @@ const generatePdf = async ({ document, company }) => {
 
   pdf.end();
 
-  await new Promise((resolve, reject) => {
-    stream.on("finish", resolve);
-    stream.on("error", reject);
+  const pdfBuffer = await new Promise((resolve, reject) => {
+    pdf.on("end", () => resolve(Buffer.concat(chunks)));
+    pdf.on("error", reject);
   });
 
   return {
     fileName,
-    filePath: relativePath,
+    buffer: pdfBuffer,
   };
 };
 

@@ -8,6 +8,7 @@ import {
   update,
   updateStatus,
   uploadLogo,
+  getLogo,
 } from "../controllers/company.controller.js";
 
 import { protect } from "../middleware/auth.middleware.js";
@@ -24,6 +25,9 @@ import {
 import parseFormDataJson from "../middleware/parseFormDataJson.middleware.js";
 
 const router = express.Router();
+
+router.get("/logo/:id", getLogo);
+router.get("/:id/logo", getLogo);
 
 router.use(protect);
 

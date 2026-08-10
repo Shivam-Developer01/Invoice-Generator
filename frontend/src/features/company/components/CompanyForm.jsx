@@ -12,6 +12,7 @@ import { useState } from "react";
 import { useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import QUERY_KEYS from "../../../constants/queryKeys";
+import getLogoUrl from "../../../utils/getLogoUrl";
 
 function CompanyForm({ company, loading, onSuccess }) {
   const createCompanyMutation = useCreateCompany();
@@ -159,7 +160,7 @@ function CompanyForm({ company, loading, onSuccess }) {
   }
 
   const GST_CODES = ["CGST", "SGST", "IGST", "UTGST", "CESS"];
-  const currentLogoDisplay = logoPreviewUrl || (logoUrl ? `${import.meta.env.VITE_SERVER_URL}${logoUrl}?t=${Date.now()}` : "");
+  const currentLogoDisplay = logoPreviewUrl || getLogoUrl(logoUrl);
 
   return (
     <Form onSubmit={handleSubmit(onSubmit)}>

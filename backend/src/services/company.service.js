@@ -10,28 +10,45 @@ import QueryFeatures from "../utils/queryFeatures.js";
 
 import { createAuditLog } from "./auditLog.service.js";
 import { USER_POPULATION } from "../constants/populate.js";
+import { uploadToGridFS, deleteFromGridFS } from "../utils/gridfs.js";
 
-const processLogoFile = async (file, targetDir) => {
-  fs.mkdirSync(targetDir, { recursive: true });
+/**
+ * Uploads file buffer to GridFS bucket companyLogos, updates company.logoFileId,
+ * handles rollback on failure, and deletes previous logo file from GridFS.
+ */
+const saveCompanyLogoWithGridFS = async (company, file, currentUser) => {
+  if (!file) return;
 
-  const ext = path.extname(file.filename).toLowerCase();
-  let finalFilename = file.filename;
-  const targetPath = path.join(targetDir, finalFilename);
+  const input = file.buffer || file.path;
+  if (!input) return;
 
-  if (ext === ".webp") {
-    finalFilename = file.filename.replace(/\.webp$/i, ".png");
-    const pngPath = path.join(targetDir, finalFilename);
-    await sharp(file.path).png().toFile(pngPath);
-    if (fs.existsSync(file.path)) {
-      fs.unlinkSync(file.path);
-    }
-  } else {
-    if (file.path !== targetPath && fs.existsSync(file.path)) {
-      fs.renameSync(file.path, targetPath);
-    }
+  const processedBuffer = await sharp(input)
+    .resize(400, 400, { fit: "inside", withoutEnlargement: true })
+    .png({ quality: 80, compressionLevel: 8 })
+    .toBuffer();
+
+  const oldLogoFileId = company.logoFileId;
+  const newFileId = await uploadToGridFS(
+    processedBuffer,
+    file.originalname || "logo.png",
+    "image/png",
+  );
+
+  company.logoFileId = newFileId;
+  if (currentUser) {
+    company.updatedBy = currentUser._id;
   }
 
-  return finalFilename;
+  try {
+    await company.save();
+    if (oldLogoFileId && oldLogoFileId.toString() !== newFileId.toString()) {
+      await deleteFromGridFS(oldLogoFileId);
+    }
+  } catch (error) {
+    // If company save fails, clean up the uploaded GridFS file to prevent orphaned files
+    await deleteFromGridFS(newFileId);
+    throw error;
+  }
 };
 
 /* ========================================================== */
@@ -89,17 +106,7 @@ export const createCompany = async (data, file, currentUser) => {
   });
 
   if (file) {
-    const targetDir = path.join(
-      process.cwd(),
-      "uploads",
-      "company",
-      company._id.toString(),
-    );
-
-    const filename = await processLogoFile(file, targetDir);
-
-    company.logoUrl = `/uploads/company/${company._id}/${filename}`;
-    await company.save();
+    await saveCompanyLogoWithGridFS(company, file, currentUser);
   }
 
   await DocumentSettings.create({
@@ -154,25 +161,16 @@ export const updateCompany = async (id, data, file, currentUser) => {
     throw new ApiError(404, "Company not found");
   }
 
-  const { logoUrl, ...updateData } = data;
+  const { logoUrl, logoFileId, ...updateData } = data;
 
   Object.assign(company, updateData);
 
   if (file) {
-    const targetDir = path.join(
-      process.cwd(),
-      "uploads",
-      "company",
-      company._id.toString(),
-    );
-
-    const filename = await processLogoFile(file, targetDir);
-    company.logoUrl = `/uploads/company/${company._id}/${filename}`;
+    await saveCompanyLogoWithGridFS(company, file, currentUser);
+  } else {
+    company.updatedBy = currentUser._id;
+    await company.save();
   }
-
-  company.updatedBy = currentUser._id;
-
-  await company.save();
 
   await createAuditLog({
     userId: currentUser._id,
@@ -236,19 +234,9 @@ export const uploadCompanyLogo = async (id, file, currentUser) => {
     throw new ApiError(404, "Company not found");
   }
 
-  const targetDir = path.join(
-    process.cwd(),
-    "uploads",
-    "company",
-    company._id.toString(),
-  );
-
-  const filename = await processLogoFile(file, targetDir);
-
-  company.logoUrl = `/uploads/company/${company._id}/${filename}`;
-  company.updatedBy = currentUser._id;
-
-  await company.save();
+  if (file) {
+    await saveCompanyLogoWithGridFS(company, file, currentUser);
+  }
 
   await createAuditLog({
     userId: currentUser._id,

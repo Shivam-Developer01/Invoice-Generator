@@ -1,7 +1,6 @@
 import asyncHandler from "../middleware/async.middleware.js";
 import ApiResponse from "../errors/ApiResponse.js";
-import { downloadPdf } from "../services/document.service.js";
-import { regeneratePdf } from "../services/document.service.js";
+import { downloadPdf, regeneratePdf } from "../services/document.service.js";
 
 import {
   createDocument,
@@ -52,9 +51,22 @@ export const remove = asyncHandler(async (req, res) => {
 });
 
 export const download = asyncHandler(async (req, res) => {
-  const { fileName, filePath } = await downloadPdf(req.params.id);
+  const result = await downloadPdf(req.params.id);
 
-  return res.download(filePath, fileName);
+  if (result.isDiskFile) {
+    return res.download(result.filePath, result.fileName);
+  }
+
+  res.setHeader("Content-Type", result.contentType || "application/pdf");
+  res.setHeader(
+    "Content-Disposition",
+    `attachment; filename="${encodeURIComponent(result.fileName)}"`,
+  );
+  if (result.length) {
+    res.setHeader("Content-Length", result.length);
+  }
+
+  return result.stream.pipe(res);
 });
 
 export const regenerate = asyncHandler(async (req, res) => {
