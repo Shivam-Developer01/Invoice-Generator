@@ -129,6 +129,28 @@ function LoginForm() {
           Login
         </PrimaryButton>
       </form>
+
+      <div
+        className="mt-4"
+        style={{
+          padding: "12px 16px",
+          borderRadius: "12px",
+          backgroundColor: "#fffbeb",
+          border: "1px solid #fde68a",
+          fontSize: "0.875rem",
+          color: "#78350f",
+        }}
+      >
+        <div style={{ fontWeight: 600, marginBottom: "4px" }}>
+          Demo Login Credentials
+        </div>
+        <div>
+          <strong>Email:</strong> admin@gmail.com
+        </div>
+        <div>
+          <strong>Password:</strong> Admin@123
+        </div>
+      </div>
     </div>
   );
 }
